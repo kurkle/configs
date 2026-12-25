@@ -348,8 +348,8 @@ consuming config, because TypeScript resolves them relative to the file that dec
 
 ## Contributing
 
-Change the config here and let semantic-release publish it: `feat:` and `fix:` commits release a
-new version and move the floating major tag. Consumers follow on their next CI run.
+Change the config here and let semantic-release publish it: `feat:`, `fix:` and `perf:` commits
+release a new version and move the floating major tag. Consumers follow on their next CI run.
 
 ## License
 
