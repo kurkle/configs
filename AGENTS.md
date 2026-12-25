@@ -9,7 +9,7 @@
   repository without a release.
 - A breaking change publishes a major release, which moves a new major tag and leaves `@v1` callers
   behind: make one only when the issue asks for it, and mark it with a `BREAKING CHANGE:` footer. A
-  `!` after the type passes the commit hook, but the release analyzer then reads no release at all.
+  `!` alone passes the commit hook but releases nothing: the release analyzer reads only the footer.
 - Every commit message reaches the default branch and is a release trigger of its own: no
   "address review" commits, amend instead.
 - Never write a bare `#123` in a commit body, because the release tooling reads it as an issue
