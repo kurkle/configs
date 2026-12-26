@@ -7,6 +7,10 @@
   root `biome.json`, `tsconfig.base.json`, `bin/` and `templates/`) or a shared workflow changes,
   otherwise `test`, `docs`, `chore`, `refactor`, `ci`. A change to a shared workflow reaches no
   repository without a release.
+- A revert of an already released commit publishes a patch release and moves `v1` when it uses
+  the subject `revert: <original subject>` and the body `This reverts commit <sha>.` If the original
+  commit and its matching revert are in the same release batch, semantic-release ignores both when
+  deciding the version bump.
 - A breaking change publishes a major release, which moves a new major tag and leaves `@v1` callers
   behind: make one only when the issue asks for it, and mark it with a `BREAKING CHANGE:` footer. A
   `!` after the type passes the commit hook, but the release analyzer then reads no release at all.
