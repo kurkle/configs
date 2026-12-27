@@ -352,8 +352,9 @@ Change the config here and let semantic-release publish it: `feat:`, `fix:` and 
 release a new version and move the floating major tag. Consumers follow on their next CI run.
 
 A revert of an already released commit also publishes a patch release and moves `v1` when it uses
-the subject `revert: <original subject>` and the body `This reverts commit <sha>.` If the original
-commit and its matching revert are in the same release batch, semantic-release ignores both when
+the subject `revert: <original subject>` and the body `This reverts commit <full sha>.` Use the
+full 40-character hash, as `git revert` writes it in the body. If the original commit and its
+matching revert are in the same release batch, semantic-release ignores both when
 deciding the version bump.
 
 ## License
