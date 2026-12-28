@@ -351,11 +351,12 @@ consuming config, because TypeScript resolves them relative to the file that dec
 Change the config here and let semantic-release publish it: `feat:`, `fix:` and `perf:` commits
 release a new version and move the floating major tag. Consumers follow on their next CI run.
 
-A revert of an already released commit also publishes a patch release and moves `v1` when it uses
-the subject `revert: <original subject>` and the body `This reverts commit <full sha>.` Use the
-full 40-character hash, as `git revert` writes it in the body. If the original commit and its
-matching revert are in the same release batch, semantic-release ignores both when
-deciding the version bump.
+A revert of an already released commit also contributes a patch bump when it uses the subject
+`revert: <original subject>` and the body `This reverts commit <full sha>.` Use the full
+40-character hash, as `git revert` writes it in the body. The highest bump in the release batch
+determines the release: a revert alone publishes a patch release and moves `v1`, while a `feat:`
+commit in the same batch makes it a minor release. If the original commit and its matching revert
+are in the same release batch, semantic-release ignores both when deciding the version bump.
 
 ## License
 
