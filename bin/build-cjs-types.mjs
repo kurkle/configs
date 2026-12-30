@@ -92,7 +92,12 @@ const endOfBlock = (source, from) => {
   let at = source.indexOf('{', from)
 
   do {
-    depth += source[at] === '{' ? 1 : source[at] === '}' ? -1 : 0
+    const character = source[at]
+    if (character === '{') {
+      depth += 1
+    } else if (character === '}') {
+      depth -= 1
+    }
     at += 1
   } while (depth > 0)
 

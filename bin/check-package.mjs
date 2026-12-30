@@ -116,11 +116,12 @@ export function parseNpmPackOutput(output) {
 // single-package pack has exactly one entry; anything else is refused rather
 // than guessed at.
 export function packedFilename(parsed) {
-  const entries = Array.isArray(parsed)
-    ? parsed
-    : parsed !== null && typeof parsed === 'object'
-      ? Object.values(parsed)
-      : []
+  let entries = []
+  if (Array.isArray(parsed)) {
+    entries = parsed
+  } else if (parsed !== null && typeof parsed === 'object') {
+    entries = Object.values(parsed)
+  }
 
   if (entries.length !== 1) {
     throw new Error(

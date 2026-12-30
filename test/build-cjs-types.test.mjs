@@ -135,6 +135,15 @@ test('withoutAugmentations removes a declare module block, tracking nested brace
   assert.match(result, /export interface AutocolorsOptions \{\}/)
 })
 
+test('withoutAugmentations removes the outer closing brace and preserves trailing source', () => {
+  const source =
+    "declare module 'chart.js' {\n  interface Options { enabled: boolean }\n}\n\nexport interface Local {}\n"
+  assert.deepEqual(withoutAugmentations(source), {
+    removed: true,
+    source: '\n\nexport interface Local {}\n',
+  })
+})
+
 test('withoutAugmentations removes every augmentation and reports none left over', () => {
   const source = "declare module 'a' {}\ndeclare module 'b' {}\nexport {}\n"
   const { removed, source: result } = withoutAugmentations(source)
