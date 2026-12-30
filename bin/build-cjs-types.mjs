@@ -75,14 +75,89 @@ export function parseArgs(argv, config = {}) {
 export const relativeCjsSpecifiers = (source) =>
   source.replace(/(from\s+'\.\/[^']+)\.js'/g, "$1.cjs'")
 
+const isHorizontalSpace = (character) => character === ' ' || character === '\t'
+
+const skipHorizontalSpace = (source, start, limit) => {
+  let end = start
+  while (end < limit && isHorizontalSpace(source[end])) end += 1
+  return end
+}
+
+const trimHorizontalSpace = (source, start, end) => {
+  let trimmed = end
+  while (trimmed > start && isHorizontalSpace(source[trimmed - 1])) trimmed -= 1
+  return trimmed
+}
+
+const importClauseStart = (source, start, limit) => {
+  const clause = skipHorizontalSpace(source, start, limit)
+  const afterType = clause + 4
+  if (
+    afterType < limit &&
+    source.startsWith('type', clause) &&
+    isHorizontalSpace(source[afterType])
+  ) {
+    return skipHorizontalSpace(source, afterType + 1, limit)
+  }
+  return clause
+}
+
+const packageImportPrefix = (source, start, quote) => {
+  const first = source[quote + 1]
+  if (source[quote] !== "'" || first === undefined || first === '.' || first === "'") return
+
+  // The opening quote fixes the only possible position of the final `from`.
+  const end = trimHorizontalSpace(source, start, quote)
+  const from = end - 4
+  if (end === quote || from <= start || !source.startsWith('from', from)) return
+
+  const separator = trimHorizontalSpace(source, start, from)
+  if (separator === from) return
+
+  const offset = source.slice(start, from).search(/import[ \t]/)
+  const importStart = start + offset
+  const afterImport = importStart + 7
+  const lastClauseStart = from - 2
+  if (offset < 0 || afterImport > lastClauseStart) return
+
+  // Prefer the longest leading whitespace runs, reserving one clause
+  // character and one separator character. The clause itself is lazy.
+  const clause = importClauseStart(source, afterImport, lastClauseStart)
+  return { clause: source.slice(clause, Math.max(separator, clause + 1)), importStart }
+}
+
 // Rewrite 3: type-only + `resolution-mode` for every import of a bare
 // (non-relative) specifier — the packages whose declarations are ESM.
-export const typeOnlyPackageImports = (source) =>
-  source.replace(
-    /import[ \t]+(?:type[ \t]+)?([^;'"]+?)[ \t]+from[ \t]+'([^.'][^']*)'[ \t]*;?/g,
-    (_match, clause, specifier) =>
-      `import type ${clause} from '${specifier}' with { 'resolution-mode': 'import' };`
-  )
+export const typeOnlyPackageImports = (source) => {
+  const delimiters = /[;'"]/g
+  const output = []
+  let copied = 0
+  while (true) {
+    const start = delimiters.lastIndex
+    const delimiter = delimiters.exec(source)
+    if (!delimiter) break
+
+    const quote = delimiter.index
+    const specifierStart = quote + 1
+    const prefix = packageImportPrefix(source, start, quote)
+    if (!prefix) continue
+
+    const specifierEnd = source.indexOf("'", specifierStart)
+    if (specifierEnd === -1) break
+
+    let matchEnd = skipHorizontalSpace(source, specifierEnd + 1, source.length)
+    if (source[matchEnd] === ';') matchEnd += 1
+    const specifier = source.slice(specifierStart, specifierEnd)
+    output.push(
+      source.slice(copied, prefix.importStart),
+      `import type ${prefix.clause} from '${specifier}' with { 'resolution-mode': 'import' };`
+    )
+    copied = matchEnd
+    delimiters.lastIndex = matchEnd
+  }
+  output.push(source.slice(copied))
+  return output.join('')
+}
 
 // Finds the end of the `{ ... }` block opened by the first `{` at or after
 // `from`, tracking nesting depth so an augmentation containing its own
