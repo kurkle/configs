@@ -85,9 +85,10 @@ A repository with `run-sonar: false` needs no `secrets:` block at all.
 
 ### Versioning
 
-Consumers pin the floating major tag `@v1`. `main-ci.yml` moves that tag to every release made
-from `main`, so a patch release reaches all repositories without a pull request in each one. Pin
-an exact tag such as `@v1.2.0` instead when a repository needs to hold back.
+Consumers can pin a floating major tag such as `@v1`. For each release from `main`,
+`main-ci.yml` moves the floating tag for the published major version. A `v2.0.0` release
+moves `v2`, and consumers pinned to `@v1` stay on the previous release. Pin an exact tag
+such as `@v1.2.0` when a repository needs to hold back.
 
 ## Publish contract
 
@@ -349,14 +350,16 @@ consuming config, because TypeScript resolves them relative to the file that dec
 ## Contributing
 
 Change the config here and let semantic-release publish it: `feat:`, `fix:` and `perf:` commits
-release a new version and move the floating major tag. Consumers follow on their next CI run.
+release a new version and move its floating major tag. Consumers pinned to the updated tag
+pick up the release on their next CI run.
 
 A revert of an already released commit also contributes a patch bump when it uses the subject
 `revert: <original subject>` and the body `This reverts commit <full sha>.` Use the full
 40-character hash, as `git revert` writes it in the body. The highest bump in the release batch
-determines the release: a revert alone publishes a patch release and moves `v1`, while a `feat:`
-commit in the same batch makes it a minor release. If the original commit and its matching revert
-are in the same release batch, semantic-release ignores both when deciding the version bump.
+determines the release. A revert alone publishes a patch release and moves the floating tag
+for the published major version, while a `feat:` commit in the same batch makes it a minor
+release. If the original commit and its matching revert are in the same release batch,
+semantic-release ignores both when deciding the version bump.
 
 ## License
 
