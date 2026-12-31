@@ -125,6 +125,7 @@ test('typeOnlyPackageImports preserves clause capture and match boundaries', () 
     "import A from './a.js'",
     'import B from "pkg"',
     "import C from 'pkg';import D from 'other';",
+    "import type { Foo } from 'pkg/sub;path';",
     "import E from 'unterminated",
   ].join('\n')
   const suffix = " with { 'resolution-mode': 'import' };"
@@ -137,6 +138,7 @@ test('typeOnlyPackageImports preserves clause capture and match boundaries', () 
       "import A from './a.js'",
       'import B from "pkg"',
       `import type C from 'pkg'${suffix}import type D from 'other'${suffix}`,
+      `import type { Foo } from 'pkg/sub;path'${suffix}`,
       "import E from 'unterminated",
     ].join('\n')
   )
