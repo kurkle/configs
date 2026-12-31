@@ -11,6 +11,7 @@ import {
   withoutAugmentations,
 } from '../bin/build-cjs-types.mjs'
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -114,6 +115,51 @@ test('typeOnlyPackageImports adds resolution-mode even when already type-only', 
 test('typeOnlyPackageImports never touches a relative import', () => {
   const source = `import { Options } from './options.js'\n`
   assert.equal(typeOnlyPackageImports(source), source)
+})
+
+test('typeOnlyPackageImports preserves clause capture and match boundaries', () => {
+  const source = [
+    "import type   from 'pkg'",
+    "import type from 'pkg'",
+    "prefiximport\t type\t  { A,  B,\n C }\tfrom\t'pkg'\t;",
+    "import A from './a.js'",
+    'import B from "pkg"',
+    "import C from 'pkg';import D from 'other';",
+    "import E from 'unterminated",
+  ].join('\n')
+  const suffix = " with { 'resolution-mode': 'import' };"
+  assert.equal(
+    typeOnlyPackageImports(source),
+    [
+      `import type   from 'pkg'${suffix}`,
+      `import type type from 'pkg'${suffix}`,
+      `prefiximport type { A,  B,\n C } from 'pkg'${suffix}`,
+      "import A from './a.js'",
+      'import B from "pkg"',
+      `import type C from 'pkg'${suffix}import type D from 'other'${suffix}`,
+      "import E from 'unterminated",
+    ].join('\n')
+  )
+})
+
+test('typeOnlyPackageImports skips a long whitespace run without a from clause', () => {
+  const bin = new URL('../bin/build-cjs-types.mjs', import.meta.url)
+  const child = spawnSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '--eval',
+      `
+        import assert from 'node:assert/strict'
+        import { typeOnlyPackageImports } from ${JSON.stringify(bin.href)}
+        const source = 'import' + ' \\t'.repeat(100_000)
+        assert.equal(typeOnlyPackageImports(source), source)
+      `,
+    ],
+    { encoding: 'utf8', timeout: 5000 }
+  )
+  assert.ifError(child.error)
+  assert.equal(child.status, 0, child.stderr)
 })
 
 // ---------------------------------------------------------------------------
