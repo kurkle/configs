@@ -126,8 +126,9 @@ const packageImportPrefix = (source, start, quote) => {
   return { clause: source.slice(clause, Math.max(separator, clause + 1)), importStart }
 }
 
-// Rewrite 3: type-only + `resolution-mode` for every import of a bare
-// (non-relative) specifier — the packages whose declarations are ESM.
+// Rewrite 3 adds `type` and `resolution-mode` to imports with single-quoted
+// `from` clauses for bare (non-relative) package specifiers, matching the shared
+// formatter's quote style. Double-quoted clauses pass through without a warning.
 export const typeOnlyPackageImports = (source) => {
   const delimiters = /[;'"]/g
   const output = []
