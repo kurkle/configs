@@ -21,9 +21,11 @@
  *     This step is a no-op when the source has no default export, which is
  *     why one generator covers both shapes.
  *
- *  3. Imports from a package whose types are ESM — chart.js — become
- *     type-only and carry `resolution-mode`, or a CommonJS declaration
- *     cannot reach them (TS1479 for a value import, TS1541 for a type-only
+ *  3. Imports with single-quoted `from` clauses for bare package specifiers
+ *     such as `chart.js` become type-only and receive `resolution-mode: import`.
+ *     Double-quoted `from` clauses pass through unchanged without a warning.
+ *     A CommonJS declaration needs the rewrite to reach ESM package types
+ *     (TS1479 for a value import, TS1541 for a type-only
  *     one without the attribute). The attribute is legal here only because
  *     the import is type-only: on a value import it needs `--module` to be
  *     esnext, node18, node20, nodenext or preserve, and `node16` is none of
