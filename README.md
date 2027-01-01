@@ -123,6 +123,15 @@ So the third check writes a consumer and compiles it, across `node16` and `noden
 `skipLibCheck` both on and off, on more than one TypeScript version. Then it `require()`s the
 entry point, because declarations can be perfect while the entry point fails to load.
 
+### Without a network
+
+Outside CI, when the npm registry does not answer, every check still runs. The consumer is then
+built from installed packages: TypeScript 5.3 and 7 come with this package (on Linux and macOS, x64
+and arm64), and dependencies and required peers come from the repository's `node_modules`, which
+must match `package.json`. The output says so and names the TypeScript versions. In CI (`CI` is
+set), a registry that does not answer fails the check: there `latest` is always the newest
+TypeScript and peers are the newest versions in range.
+
 ### Two TypeScript versions, not one
 
 The default is the floor and the current release, and both are needed. A new compiler parses

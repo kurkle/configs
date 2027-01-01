@@ -20,6 +20,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -147,10 +148,13 @@ export function hasRequireEntry(pkg) {
   return Boolean(pkg.main)
 }
 
+const requiredPeers = (pkg) =>
+  Object.keys(pkg.peerDependencies ?? {}).filter(
+    (name) => pkg.peerDependenciesMeta?.[name]?.optional !== true
+  )
+
 export function peerSpecs(pkg) {
-  return Object.entries(pkg.peerDependencies ?? {})
-    .filter(([name]) => pkg.peerDependenciesMeta?.[name]?.optional !== true)
-    .map(([name, range]) => `${name}@${range}`)
+  return requiredPeers(pkg).map((name) => `${name}@${pkg.peerDependencies[name]}`)
 }
 
 // A namespace import is the one form every package shape accepts — named,
@@ -227,6 +231,89 @@ export function toolPath(name, bin, resolver) {
   return join(dir, typeof field === 'string' ? field : field[bin])
 }
 
+// The compilers this package depends on, for a checkout without a network. The
+// newest one is its platform package: a second `typescript` beside the
+// repository's own, under any name, would take over `node_modules/.bin/tsc`.
+export function installedTypescript(version, resolver = requireFrom.resolve) {
+  const wanted =
+    version === 'latest'
+      ? { bin: 'lib/tsc', name: `@typescript/typescript-${process.platform}-${process.arch}` }
+      : { bin: 'bin/tsc', name: 'typescript' }
+  const manifest = tryResolve(`${wanted.name}/package.json`, resolver)
+  const installed = manifest && readManifest(manifest).version
+  if (!installed || (version !== 'latest' && !`${installed}.`.startsWith(`${version}.`))) {
+    throw new Error(
+      `the npm registry is unreachable and typescript@${version} is not installed with @kurkle/configs`
+    )
+  }
+  return { bin: join(manifest, wanted.bin), dir: manifest }
+}
+
+// The consumer `npm install` would build, from what the repository already has:
+// the tarball is unpacked, everything else is linked.
+export function linkConsumer({ dir, exec, pkg, resolver, root, tarball, version }) {
+  const modules = join(dir, 'node_modules')
+  const link = (target, name) => {
+    mkdirSync(dirname(join(modules, name)), { recursive: true })
+    symlinkSync(target, join(modules, name), 'junction')
+  }
+
+  rmSync(modules, { force: true, recursive: true })
+  mkdirSync(join(modules, pkg.name), { recursive: true })
+  exec('tar', ['-xzf', tarball, '-C', join(modules, pkg.name), '--strip-components=1'])
+  const typescript = installedTypescript(version, resolver)
+  link(typescript.dir, 'typescript')
+  link(typescript.bin, '.bin/tsc')
+
+  const wanted = { ...pkg.dependencies }
+  for (const name of requiredPeers(pkg)) {
+    wanted[name] = pkg.peerDependencies[name]
+  }
+  for (const [name, range] of Object.entries(wanted)) {
+    // `npm ls` with a range fails when no installed version is in it. Without
+    // the range it passes: a devDependency on the same name hides the peer.
+    if (!attempt(exec, 'npm', ['ls', '--depth=0', `${name}@${range}`], { cwd: root }).ok) {
+      throw new Error(`the npm registry is unreachable and ${name}@${range} is not installed`)
+    }
+    link(join(root, 'node_modules', name), name)
+  }
+}
+
+// CI always installs, so a registry failure there is an error and never a run on
+// older packages.
+// The cache is empty because npm answers from a filled one without a network.
+const registryInUse = (exec, env, cache) =>
+  Boolean(env.CI) ||
+  attempt(exec, 'npm', [
+    'view',
+    'typescript',
+    'version',
+    `--cache=${cache}`,
+    '--fetch-retries=0',
+    '--fetch-timeout=10000',
+  ]).ok
+
+function installConsumer({ online, ...consumer }) {
+  const { dir, exec, pkg, tarball, version } = consumer
+  if (!online) {
+    linkConsumer(consumer)
+    return
+  }
+  exec(
+    'npm',
+    [
+      'install',
+      '--silent',
+      '--no-audit',
+      '--no-fund',
+      `typescript@${version}`,
+      ...peerSpecs(pkg),
+      tarball,
+    ],
+    { cwd: dir }
+  )
+}
+
 export function formatRows(rows) {
   const width = Math.max(...rows.map(({ label }) => label.length))
   return rows.map(({ label, ok }) => `  ${ok ? 'ok  ' : 'FAIL'}  ${label.padEnd(width)}`)
@@ -270,11 +357,13 @@ export function compileCells({ consumers, dir, exec, modes, record }) {
 // Kept separate from main() so tests can drive the whole run with a fake exec
 // rather than a real npm, tsc and node.
 export function checkPackage({
+  env = process.env,
   exec = defaultExec,
   log = console.log,
   options,
   pkg,
   resolver,
+  root = process.cwd(),
   tempRoot = tmpdir(),
 }) {
   const rows = []
@@ -320,21 +409,13 @@ export function checkPackage({
     log('  no require entry in exports, skipping the CommonJS consumer')
   }
 
-  for (const version of options.versions) {
-    exec(
-      'npm',
-      [
-        'install',
-        '--silent',
-        '--no-audit',
-        '--no-fund',
-        `typescript@${version}`,
-        ...peerSpecs(pkg),
-        tarball,
-      ],
-      { cwd: dir }
-    )
+  const online = registryInUse(exec, env, join(dir, 'npm-cache'))
+  if (!online) {
+    log('  the npm registry is unreachable, building the consumer from installed packages')
+  }
 
+  for (const version of options.versions) {
+    installConsumer({ dir, exec, online, pkg, resolver, root, tarball, version })
     compileCells({ consumers, dir, exec, modes: options.modes, record })
   }
 

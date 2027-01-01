@@ -18,7 +18,7 @@ import {
   toolPath,
 } from '../bin/check-package.mjs'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -392,6 +392,106 @@ test('checkPackage runs every consumer cell, plus the tools and the smoke test',
 
     const install = calls.find((call) => call.args[0] === 'install')
     assert.ok(install.args.includes('chart.js@^4.0.0'), 'required peers are installed')
+  })
+})
+
+// A commit hook can run without a network, with everything the consumer needs
+// already installed in the repository.
+function offlineRepo(dir, resolver) {
+  const current = `@typescript/typescript-${process.platform}-${process.arch}`
+  const compilers = {
+    [current]: { bin: 'lib/tsc', version: '7.1.2' },
+    typescript: { bin: 'bin/tsc', version: '5.3.3' },
+  }
+  const home = (name) => path.join(dir, 'configs', name)
+  const write = (to, manifest) => {
+    mkdirSync(to, { recursive: true })
+    writeFileSync(path.join(to, 'package.json'), JSON.stringify(manifest))
+  }
+  for (const [name, { bin, version }] of Object.entries(compilers)) {
+    write(home(name), { name, version })
+    mkdirSync(path.dirname(path.join(home(name), bin)))
+    writeFileSync(path.join(home(name), bin), '')
+  }
+  for (const name of ['chart.js', 'dep']) {
+    write(path.join(dir, 'node_modules', name), { name, version: '4.0.0' })
+  }
+
+  return (specifier) => {
+    const name = specifier.replace(/\/package\.json$/, '')
+    return name in compilers ? path.join(home(name), 'package.json') : resolver(specifier)
+  }
+}
+
+const offlineOptions = (root, resolver, failing = []) => {
+  const { calls, exec } = fakeExec(new Set(['npm view', ...failing]))
+  return {
+    calls,
+    options: {
+      env: {},
+      exec,
+      log: () => {},
+      options: parseArgs(['--keep']),
+      pkg: {
+        dependencies: { dep: '1' },
+        main: 'index.js',
+        name: 'probe',
+        peerDependencies: { absent: '1', 'chart.js': '^4.0.0' },
+        peerDependenciesMeta: { absent: { optional: true } },
+      },
+      resolver: offlineRepo(root, resolver),
+      root,
+      tempRoot: root,
+    },
+  }
+}
+
+test('checkPackage runs every check without the registry', async () => {
+  await withProbe(async (root, resolver) => {
+    const { calls, options } = offlineOptions(root, resolver)
+    const rows = checkPackage(options)
+
+    assert.equal(rows.length, 19)
+    const labels = rows.map((row) => row.label)
+    assert.ok(labels.includes('ts5.3.3 require node16 skipLibCheck=false'))
+    assert.ok(labels.includes('ts7.1.2 import nodenext skipLibCheck=true'))
+    assert.ok(!calls.some((call) => call.args[0] === 'install'))
+
+    const consumer = calls.find((call) => call.args[0] === '-p').options.cwd
+    for (const name of ['chart.js', 'dep', 'typescript', '.bin/tsc']) {
+      assert.ok(existsSync(path.join(consumer, 'node_modules', name)), name)
+    }
+    assert.ok(!readdirSync(path.join(consumer, 'node_modules')).includes('absent'))
+    const probe = calls.find((call) => call.args[0] === 'view').args
+    assert.ok(probe.includes(`--cache=${path.join(consumer, 'npm-cache')}`))
+    assert.ok(probe.includes('--fetch-timeout=10000'))
+    const unpack = calls.find((call) => call.command === 'tar')
+    assert.ok(unpack.args.includes(path.join(consumer, 'node_modules', 'probe')))
+  })
+})
+
+test('checkPackage without the registry fails when the installed packages do not match', async () => {
+  await withProbe(async (root, resolver) => {
+    const { options } = offlineOptions(root, resolver, ['chart.js@^4.0.0'])
+    assert.throws(() => checkPackage(options), /chart\.js@\^4\.0\.0 is not installed/)
+  })
+})
+
+test('checkPackage without the registry fails on a TypeScript it does not have', async () => {
+  await withProbe(async (root, resolver) => {
+    const { options } = offlineOptions(root, resolver)
+    assert.throws(
+      () => checkPackage({ ...options, options: parseArgs(['--ts', '5.30']) }),
+      /typescript@5\.30 is not installed/
+    )
+  })
+})
+
+test('checkPackage in CI installs from the registry even when it does not answer', async () => {
+  await withProbe(async (root, resolver) => {
+    const { calls, options } = offlineOptions(root, resolver)
+    checkPackage({ ...options, env: { CI: 'true' } })
+    assert.ok(calls.some((call) => call.args[0] === 'install'))
   })
 })
 
