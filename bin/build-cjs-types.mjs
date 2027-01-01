@@ -24,6 +24,8 @@
  *  3. Imports with single-quoted `from` clauses for bare package specifiers
  *     such as `chart.js` become type-only and receive `resolution-mode: import`.
  *     Double-quoted `from` clauses pass through unchanged without a warning.
+ *     A quoted export name can also prevent the rewrite because its quotes
+ *     reset the scanner's search window before the package specifier.
  *     A CommonJS declaration needs the rewrite to reach ESM package types
  *     (TS1479 for a value import, TS1541 for a type-only
  *     one without the attribute). The attribute is legal here only because
@@ -131,6 +133,9 @@ const packageImportPrefix = (source, start, quote) => {
 // Rewrite 3 adds `type` and `resolution-mode` to imports with single-quoted
 // `from` clauses for bare (non-relative) package specifiers, matching the shared
 // formatter's quote style. Double-quoted clauses pass through without a warning.
+// In `import type { 'foo-bar' as Foo } from 'esm-only'`, the closing quote of
+// `'foo-bar'` resets the search window, so the scanner misses `import` and
+// leaves the statement unchanged.
 export const typeOnlyPackageImports = (source) => {
   const delimiters = /[;'"]/g
   const output = []
